@@ -42,4 +42,46 @@ class DeploymentTool(BaseTool, ABC):
         # 6. Collect content and it to stage, also, collect custom_content -> attachments and if they are present add
         #    them to stage as attachment as well
         # 7. Return Message with tool role, content, custom_content and tool_call_id
-        raise NotImplementedError()
+        arguments = json.loads(tool_call_params.tool_call.function.arguments)
+        prompt = arguments.pop("prompt", "")
+        
+        dial_client = AsyncDial(
+            base_url=self.endpoint,
+            api_key=tool_call_params.api_key,
+            api_version="2025-01-01-preview"
+        )
+        
+        messages = [{"role": "user", "content": prompt}]
+        
+        chunks = dial_client.chat.completions.create(
+            messages=messages,
+            model=self.deployment_name,
+            stream=True,
+            extra_body={"custom_fields": arguments},
+            **self.tool_parameters
+        )
+        
+        content = ""
+        attachments = []
+        
+        async for chunk in chunks:
+            if chunk.choices:
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    content += delta.content
+                    tool_call_params.stage.append_content(delta.content)
+                if hasattr(delta, 'custom_content') and delta.custom_content:
+                    for custom_content in delta.custom_content:
+                        if hasattr(custom_content, 'attachments'):
+                            attachments.extend(custom_content.attachments)
+                            for attachment in custom_content.attachments:
+                                tool_call_params.stage.add_attachment(attachment)
+        
+        custom_content = CustomContent(attachments=attachments) if attachments else None
+        
+        return Message(
+            role=Role.TOOL,
+            content=StrictStr(content),
+            custom_content=custom_content,
+            tool_call_id=StrictStr(tool_call_params.tool_call.id)
+        )

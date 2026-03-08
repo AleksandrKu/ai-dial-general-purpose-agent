@@ -22,28 +22,62 @@ class ImageGenerationTool(DeploymentTool):
         #    'The image has been successfully generated according to request and shown to user!'
         #    Sometimes models are trying to add generated pictures as well to content (choice), with this instruction
         #    we are notifing LLLM that it was done (but anyway sometimes it will try to add file 😅)
-        raise NotImplementedError()
+        result = await super()._execute(tool_call_params)
+        
+        if hasattr(result, 'attachments') and result.attachments:
+            for attachment in result.attachments:
+                if attachment.type in ["image/png", "image/jpeg"]:
+                    self._choice.append_content(f"\n![image]({attachment.url})\n")
+        
+        if not result.content:
+            result.content = 'The image has been successfully generated according to request and shown to user!'
+        
+        return result
 
     @property
     def deployment_name(self) -> str:
         # TODO: provide deployment name for model that you have added to DIAL Core config (dall-e-3)
-        raise NotImplementedError()
+        return "dall-e-3"
 
     @property
     def name(self) -> str:
         # TODO: provide self-descriptive name
-        raise NotImplementedError()
+        return "image_generation"
 
     @property
     def description(self) -> str:
         # TODO: provide tool description that will help LLM to understand when to use this tools and cover 'tricky'
         #  moments (not more 1024 chars)
-        raise NotImplementedError()
+        return "Generate images based on text descriptions using DALL-E 3. Provide detailed prompts for best results. Supports various styles, quality settings, and image sizes."
     @property
     def parameters(self) -> dict[str, Any]:
         # TODO: provide tool parameters JSON Schema:
         #  - prompt is string, description: "Extensive description of the image that should be generated.", required
         #  - there are 3 optional parameters: https://platform.openai.com/docs/guides/image-generation?image-generation-model=dall-e-3#customize-image-output
         #  - Sample: https://learn.microsoft.com/en-us/azure/ai-foundry/openai/how-to/dall-e?tabs=dalle-3#call-the-image-generation-api
-        raise NotImplementedError()
+        return {
+            "type": "object",
+            "properties": {
+                "prompt": {
+                    "type": "string",
+                    "description": "Extensive description of the image that should be generated."
+                },
+                "size": {
+                    "type": "string",
+                    "enum": ["1024x1024", "1792x1024", "1024x1792"],
+                    "description": "The size of the generated image. Default is 1024x1024."
+                },
+                "quality": {
+                    "type": "string",
+                    "enum": ["standard", "hd"],
+                    "description": "The quality of the image. Default is standard."
+                },
+                "style": {
+                    "type": "string",
+                    "enum": ["vivid", "natural"],
+                    "description": "The style of the generated image. Default is vivid."
+                }
+            },
+            "required": ["prompt"]
+        }
 
