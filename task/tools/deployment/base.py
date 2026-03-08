@@ -42,4 +42,50 @@ class DeploymentTool(BaseTool, ABC):
         # 6. Collect content and it to stage, also, collect custom_content -> attachments and if they are present add
         #    them to stage as attachment as well
         # 7. Return Message with tool role, content, custom_content and tool_call_id
-        raise NotImplementedError()
+        arguments = json.loads(tool_call_params.tool_call.function.arguments)
+        prompt = arguments.pop("prompt", "")
+        
+        dial_client = AsyncDial(
+            base_url=self.endpoint,
+            api_key=tool_call_params.api_key,
+            api_version="2025-01-01-preview"
+        )
+        
+        messages = [{"role": "user", "content": prompt}]
+        
+        chunks = await dial_client.chat.completions.create(
+            messages=messages,
+            deployment_name=self.deployment_name,
+            stream=True,
+            extra_body={"custom_fields": {"configuration": {**arguments}}},
+            **self.tool_parameters
+        )
+        
+        content = ""
+        custom_content = CustomContent(attachments=[])
+        
+        async for chunk in chunks:
+            if chunk.choices and len(chunk.choices) > 0:
+                delta = chunk.choices[0].delta
+                if delta and delta.content:
+                    content += delta.content
+                    tool_call_params.stage.append_content(delta.content)
+                if delta and delta.custom_content and delta.custom_content.attachments:
+                    attachments = delta.custom_content.attachments
+                    custom_content.attachments.extend(attachments)
+                    for attachment in attachments:
+                        tool_call_params.stage.add_attachment(
+                            type=attachment.type,
+                            title=attachment.title,
+                            data=attachment.data,
+                            url=attachment.url,
+                            reference_url=attachment.reference_url,
+                            reference_type=attachment.reference_type,
+                        )
+        
+        return Message(
+            role=Role.TOOL,
+            content=StrictStr(content),
+            custom_content=custom_content,
+            tool_call_id=StrictStr(tool_call_params.tool_call.id)
+        )
