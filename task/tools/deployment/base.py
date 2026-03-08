@@ -53,31 +53,35 @@ class DeploymentTool(BaseTool, ABC):
         
         messages = [{"role": "user", "content": prompt}]
         
-        chunks = dial_client.chat.completions.create(
+        chunks = await dial_client.chat.completions.create(
             messages=messages,
-            model=self.deployment_name,
+            deployment_name=self.deployment_name,
             stream=True,
-            extra_body={"custom_fields": arguments},
+            extra_body={"custom_fields": {"configuration": {**arguments}}},
             **self.tool_parameters
         )
         
         content = ""
-        attachments = []
+        custom_content = CustomContent(attachments=[])
         
         async for chunk in chunks:
-            if chunk.choices:
+            if chunk.choices and len(chunk.choices) > 0:
                 delta = chunk.choices[0].delta
-                if delta.content:
+                if delta and delta.content:
                     content += delta.content
                     tool_call_params.stage.append_content(delta.content)
-                if hasattr(delta, 'custom_content') and delta.custom_content:
-                    for custom_content in delta.custom_content:
-                        if hasattr(custom_content, 'attachments'):
-                            attachments.extend(custom_content.attachments)
-                            for attachment in custom_content.attachments:
-                                tool_call_params.stage.add_attachment(attachment)
-        
-        custom_content = CustomContent(attachments=attachments) if attachments else None
+                if delta and delta.custom_content and delta.custom_content.attachments:
+                    attachments = delta.custom_content.attachments
+                    custom_content.attachments.extend(attachments)
+                    for attachment in attachments:
+                        tool_call_params.stage.add_attachment(
+                            type=attachment.type,
+                            title=attachment.title,
+                            data=attachment.data,
+                            url=attachment.url,
+                            reference_url=attachment.reference_url,
+                            reference_type=attachment.reference_type,
+                        )
         
         return Message(
             role=Role.TOOL,

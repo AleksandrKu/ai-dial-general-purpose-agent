@@ -22,17 +22,19 @@ class ImageGenerationTool(DeploymentTool):
         #    'The image has been successfully generated according to request and shown to user!'
         #    Sometimes models are trying to add generated pictures as well to content (choice), with this instruction
         #    we are notifing LLLM that it was done (but anyway sometimes it will try to add file 😅)
-        result = await super()._execute(tool_call_params)
-        
-        if hasattr(result, 'attachments') and result.attachments:
-            for attachment in result.attachments:
-                if attachment.type in ["image/png", "image/jpeg"]:
-                    self._choice.append_content(f"\n![image]({attachment.url})\n")
-        
-        if not result.content:
-            result.content = 'The image has been successfully generated according to request and shown to user!'
-        
-        return result
+        msg = await super()._execute(tool_call_params)
+
+        if msg.custom_content and msg.custom_content.attachments:
+            for attachment in msg.custom_content.attachments:
+                if attachment.type in ("image/png", "image/jpeg"):
+                    tool_call_params.choice.append_content(f"\n![image]({attachment.url})\n")
+
+            if not msg.content:
+                msg.content = StrictStr(
+                    "The image has been successfully generated according to request and shown to user!"
+                )
+
+        return msg
 
     @property
     def deployment_name(self) -> str:
@@ -80,4 +82,3 @@ class ImageGenerationTool(DeploymentTool):
             },
             "required": ["prompt"]
         }
-

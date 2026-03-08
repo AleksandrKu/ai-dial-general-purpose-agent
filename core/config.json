@@ -23,7 +23,19 @@
       "upstreams": [
         {
           "endpoint": "https://ai-proxy.lab.epam.com/openai/deployments/gpt-4o/chat/completions",
-          "key": "dial-......75"
+          "key": "dial-7xk2w4evzt9lfifps28v26wrq75"
+        }
+      ]
+    },
+    "dall-e-3": {
+      "displayName": "DALL-E",
+      "endpoint": "http://adapter-dial:5000/openai/deployments/dall-e-3/chat/completions",
+      "iconUrl": "http://localhost:3001/gpt3.svg",
+      "type": "chat",
+      "upstreams": [
+        {
+          "endpoint": "https://ai-proxy.lab.epam.com/openai/deployments/dall-e-3/chat/completions",
+          "key": "dial-7xk2w4evzt9lfifps28v26wrq75"
         }
       ]
     }

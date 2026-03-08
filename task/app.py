@@ -73,6 +73,11 @@ class GeneralPurposeAgentApplication(ChatCompletion):
             print(f"Failed to load Python Code Interpreter tool (connection error): {e}")
         except Exception as e:
             print(f"Failed to load Python Code Interpreter tool: {e}")
+
+        # Load general MCP tools (e.g., DuckDuckGo web search).
+        mcp_tools = await self._get_mcp_tools("http://localhost:8051/mcp")
+        tools.extend(mcp_tools)
+        print(f"Loaded {len(mcp_tools)} MCP tool(s) from http://localhost:8051/mcp")
         
         return tools
 

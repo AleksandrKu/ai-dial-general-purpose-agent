@@ -85,12 +85,21 @@ class GeneralPurposeAgent:
         prepared_messages = self._prepare_messages(request.messages)
         print("Prepared messages")
         # the AsyncDial API expects `deployment_name` instead of `model`
-        chunks = await dial_client.chat.completions.create(
-            messages=prepared_messages,
-            tools=[tool.schema for tool in self.tools],
-            deployment_name=deployment_name,
-            stream=True
-        )
+        try:
+            chunks = await dial_client.chat.completions.create(
+                messages=prepared_messages,
+                tools=[tool.schema for tool in self.tools],
+                deployment_name=deployment_name,
+                stream=True
+            )
+        except Exception as e:
+            error_text = (
+                "I could not process the request due to an upstream authentication/configuration issue. "
+                f"Details: {e}"
+            )
+            choice.append_content(error_text)
+            choice.set_state(self.state)
+            return Message(role=Role.ASSISTANT, content=error_text)
         print("Created chunks")
         
         tool_call_index_map = {}
